@@ -3,7 +3,7 @@ import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Scene } from './components/Scene';
 import { Controls } from './components/Controls';
-import { Transforms, ViewMode } from './types';
+import { Transforms } from './types';
 import { loadModelFromFile, fitModelToBox } from './services/geometryUtils';
 import { UploadCloud, Eye, RotateCw, Copy, X, RefreshCw } from 'lucide-react';
 
@@ -114,9 +114,6 @@ const App: React.FC = () => {
             <Scene 
               modelGroup={modelGroup}
               transforms={transforms}
-              viewMode={ViewMode.Perspective} // Always 3D in top view
-              showBox={true}
-              showProjections={false} // Don't show in-scene planes
               onUpdateProjections={(urls, dims) => {
                 setProjections(urls);
                 setDimensions(dims);
@@ -181,3 +178,10 @@ const ProjectionCell: React.FC<{ title: string; src: string }> = ({ title, src }
     {src && <img src={src} alt={title} className="w-full h-full object-contain opacity-90 group-hover:opacity-100 transition-opacity" />}
     {/* Center Line Helper */}
     <div className="absolute inset-0 pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity">
+       <div className="absolute top-1/2 left-0 right-0 h-px bg-blue-500/20" />
+       <div className="absolute left-1/2 top-0 bottom-0 w-px bg-blue-500/20" />
+    </div>
+  </div>
+);
+
+export default App;
