@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader';
-import { BOX_SIZE } from '../types';
+import { BOX_SIZE, SCALE_FACTOR, Volume } from '../types';
 
 // Standard material used for the model
 export const standardMaterial = new THREE.MeshStandardMaterial({
@@ -60,6 +60,16 @@ function cleanModel(group: THREE.Group): THREE.Group {
   return group;
 }
 
+export const getModelDimensions = (object: THREE.Object3D): Volume => {
+  const box = new THREE.Box3().setFromObject(object);
+  const size = box.getSize(new THREE.Vector3());
+  return {
+    x: size.x / SCALE_FACTOR,
+    y: size.y / SCALE_FACTOR,
+    z: size.z / SCALE_FACTOR
+  };
+};
+
 export const fitModelToBox = (object: THREE.Object3D, autoOrient: boolean = false): void => {
   object.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(object);
@@ -114,30 +124,66 @@ export const fitModelToBox = (object: THREE.Object3D, autoOrient: boolean = fals
   object.position.sub(finalCenter);
 };
 
-export const generateSilhouetteTexture = (object: THREE.Object3D, axis: 'x' | 'y' | 'z'): string => {
+export const generateSilhouetteTexture = (object: THREE.Object3D, view: 'front' | 'side' | 'top' | 'back'): string => {
   const resolution = 512;
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   if (!ctx) return '';
 
-  const halfX = BOX_SIZE.x / 2;
-  const halfY = BOX_SIZE.y / 2;
-  const halfZ = BOX_SIZE.z / 2;
+  // Scene Box Dimensions
+  const bx = BOX_SIZE.x;
+  const by = BOX_SIZE.y;
+  const bz = BOX_SIZE.z;
 
-  let w, h, hw, hh;
-  // Based on projection plane logic
-  if (axis === 'z') { // Front: XY
+  let w, h;
+  let mapX: (v: THREE.Vector3) => number;
+  let mapY: (v: THREE.Vector3) => number;
+
+  // Determine Canvas Size and Mapping based on View
+  if (view === 'front') { 
+    // Front: Looking from +Z. Projection Plane XY.
+    // Width: X, Height: Y
     w = resolution; 
-    h = Math.round(resolution * (BOX_SIZE.y / BOX_SIZE.x));
-    hw = halfX; hh = halfY;
-  } else if (axis === 'y') { // Top: XZ
-    w = resolution; 
-    h = Math.round(resolution * (BOX_SIZE.z / BOX_SIZE.x));
-    hw = halfX; hh = halfZ;
-  } else { // Side: ZY (axis='x')
-    w = Math.round(resolution * (BOX_SIZE.z / BOX_SIZE.y)); 
-    h = resolution;
-    hw = halfZ; hh = halfY;
+    h = Math.round(resolution * (by / bx));
+    mapX = (v) => (v.x / (bx/2) + 1) * w / 2;
+    mapY = (v) => (1 - v.y / (by/2)) * h / 2;
+  } else if (view === 'back') {
+    // Back: Looking from -Z. Projection Plane XY (Reversed X).
+    // Width: X, Height: Y
+    w = resolution;
+    h = Math.round(resolution * (by / bx));
+    mapX = (v) => (1 - v.x / (bx/2)) * w / 2; // Invert X
+    mapY = (v) => (1 - v.y / (by/2)) * h / 2;
+  } else if (view === 'top') {
+    // Top: Looking from +Y. Projection Plane XZ.
+    // Width: X, Height: Z
+    w = resolution;
+    h = Math.round(resolution * (bz / bx));
+    mapX = (v) => (v.x / (bx/2) + 1) * w / 2;
+    mapY = (v) => (v.z / (bz/2) + 1) * h / 2;
+  } else { // side
+    // Side: Looking from +X. Projection Plane ZY.
+    // Width: Z, Height: Y
+    w = Math.round(resolution * (bz / by)); // Should be width of view (Z) vs height (Y)
+    // Wait, usually resolution is width. Let's fix aspect.
+    // If we map Z to width and Y to height.
+    w = Math.round(resolution * (bz / by));
+    // Actually simpler:
+    const aspect = bz / by;
+    w = Math.round(resolution * aspect);
+    h = resolution; 
+    // If aspect > 1, w > resolution. 
+    // Let's stick to standard w=resolution for main axis.
+    if (aspect > 1) {
+       w = resolution;
+       h = Math.round(resolution / aspect);
+    } else {
+       h = resolution;
+       w = Math.round(resolution * aspect);
+    }
+    
+    mapX = (v) => (v.z / (bz/2) + 1) * w / 2;
+    mapY = (v) => (1 - v.y / (by/2)) * h / 2;
   }
 
   canvas.width = w;
@@ -163,17 +209,8 @@ export const generateSilhouetteTexture = (object: THREE.Object3D, axis: 'x' | 'y
           const v = new THREE.Vector3(pos.getX(idx), pos.getY(idx), pos.getZ(idx));
           v.applyMatrix4(matrix);
 
-          let px, py;
-          if (axis === 'z') {
-            px = (v.x / hw + 1) * w / 2;
-            py = (1 - v.y / hh) * h / 2;
-          } else if (axis === 'y') {
-            px = (v.x / hw + 1) * w / 2;
-            py = (v.z / hh + 1) * h / 2;
-          } else {
-            px = (v.z / hw + 1) * w / 2;
-            py = (1 - v.y / hh) * h / 2;
-          }
+          const px = mapX(v);
+          const py = mapY(v);
 
           if (j === 0) ctx.moveTo(px, py);
           else ctx.lineTo(px, py);

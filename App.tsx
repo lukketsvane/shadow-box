@@ -1,18 +1,15 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef } from 'react';
 import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Scene } from './components/Scene';
 import { Controls } from './components/Controls';
 import { Transforms, ViewMode } from './types';
 import { loadModelFromFile, fitModelToBox } from './services/geometryUtils';
-import { UploadCloud } from 'lucide-react';
+import { UploadCloud, Eye, RotateCw, Copy, X, RefreshCw } from 'lucide-react';
 
 const App: React.FC = () => {
   const [modelGroup, setModelGroup] = useState<THREE.Group | null>(null);
   const [loading, setLoading] = useState(false);
-  const [viewMode, setViewMode] = useState<ViewMode>(ViewMode.Perspective);
-  const [showBox, setShowBox] = useState(true);
-  const [showProjections, setShowProjections] = useState(true);
   const [dragActive, setDragActive] = useState(false);
   
   const [transforms, setTransforms] = useState<Transforms>({
@@ -22,55 +19,38 @@ const App: React.FC = () => {
     rotationZ: 0
   });
 
+  const [projections, setProjections] = useState({
+    front: '',
+    side: '',
+    top: '',
+    back: ''
+  });
+
+  const [dimensions, setDimensions] = useState({ x: 0, y: 0, z: 0 });
+
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFile = async (file: File) => {
     setLoading(true);
     try {
       const group = await loadModelFromFile(file);
-      fitModelToBox(group, false); // Initial fit centered
+      fitModelToBox(group, false);
       setModelGroup(group);
-      
-      // Reset State
       setTransforms({ scale: 1, rotationX: 0, rotationY: 0, rotationZ: 0 });
-      setShowProjections(true);
     } catch (err) {
       console.error(err);
-      alert('Failed to load model. Please use GLB, GLTF, STL, or OBJ.');
+      alert('Failed to load model.');
     } finally {
       setLoading(false);
     }
   };
 
-  // Drag and Drop handlers
-  const onDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    setDragActive(true);
-  };
-
-  const onDragLeave = (e: React.DragEvent) => {
-    e.preventDefault();
-    setDragActive(false);
-  };
-
-  const onDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setDragActive(false);
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      handleFile(e.dataTransfer.files[0]);
-    }
-  };
-
   const handleAutoFit = () => {
     if (modelGroup) {
-      // We clone the inner children to a new group to reset transforms cleanly for the fit calculation
-      // Or simply reset current transforms before fitting
       const cleanGroup = modelGroup.clone(true); 
-      // Reset rotations on the group before fitting logic calculates best orientation
       cleanGroup.rotation.set(0,0,0);
       cleanGroup.scale.set(1,1,1);
-      
-      fitModelToBox(cleanGroup, true); // true = auto orient
+      fitModelToBox(cleanGroup, true);
       setModelGroup(cleanGroup);
       setTransforms({ scale: 1, rotationX: 0, rotationY: 0, rotationZ: 0 });
     }
@@ -78,98 +58,126 @@ const App: React.FC = () => {
 
   const handleReset = () => {
     if (modelGroup) {
-        setTransforms({ scale: 1, rotationX: 0, rotationY: 0, rotationZ: 0 });
-        setViewMode(ViewMode.Perspective);
+      setTransforms({ scale: 1, rotationX: 0, rotationY: 0, rotationZ: 0 });
     }
   };
 
-  const handlePrint = () => {
-    // Switch to front view before printing as per original logic for consistency
-    if (viewMode === ViewMode.Perspective) {
-      setViewMode(ViewMode.Front);
-    }
-    // Allow canvas to update
-    setTimeout(() => {
-      window.print();
-    }, 100);
+  const handleDownload = () => {
+    window.print();
+  };
+
+  // Drag handlers
+  const onDragOver = (e: React.DragEvent) => { e.preventDefault(); setDragActive(true); };
+  const onDragLeave = (e: React.DragEvent) => { e.preventDefault(); setDragActive(false); };
+  const onDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragActive(false);
+    if (e.dataTransfer.files?.[0]) handleFile(e.dataTransfer.files[0]);
   };
 
   return (
-    <div 
-      className={`h-full w-full relative flex flex-col font-mono text-line select-none ${dragActive ? 'bg-gray-100' : 'bg-bg'}`}
-      onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={onDrop}
-    >
-      <div className="flex-1 relative cursor-grab active:cursor-grabbing">
-        <Canvas
-          shadows
-          orthographic
-          camera={{ zoom: 50, position: [4, 4, 4] }}
-          gl={{ antialias: true, preserveDrawingBuffer: true }} // preserveDrawingBuffer needed for printing
-          className="print:w-full print:h-screen print:absolute print:inset-0 print:z-50"
-        >
-          <Scene 
-            modelGroup={modelGroup}
-            transforms={transforms}
-            viewMode={viewMode}
-            showBox={showBox}
-            showProjections={showProjections}
-          />
-        </Canvas>
-
-        {/* Dropzone Overlay */}
-        {!modelGroup && !loading && (
-          <div 
-            className={`absolute inset-0 flex items-center justify-center pointer-events-none transition-opacity duration-200 ${dragActive ? 'opacity-100 bg-white/90' : 'opacity-40'}`}
-          >
-            <div className="text-center">
-              <UploadCloud className="w-8 h-8 mx-auto mb-2 text-line stroke-1" />
-              <p className="text-[9px] uppercase tracking-widest">Drop model</p>
-            </div>
+    <div className="flex flex-col h-full bg-bg font-mono text-line overflow-hidden">
+      
+      {/* Header */}
+      <div className="h-12 border-b border-border bg-ui flex items-center justify-between px-4 shrink-0 z-10">
+        <div className="flex items-center gap-2 text-muted">
+           <div className="p-1 border border-border rounded"><Eye size={14} /></div>
+           <span className="text-xs">Projection tool · HTML</span>
+        </div>
+        <div className="flex items-center gap-3">
+          <div className="flex items-center border border-border rounded px-2 py-1 gap-2 bg-white">
+            <span className="text-xs">Copy</span>
+            <span className="text-[10px] opacity-50">▼</span>
           </div>
-        )}
-
-        {/* Loading Overlay */}
-        {loading && (
-          <div className="absolute inset-0 flex items-center justify-center pointer-events-none bg-bg/50 z-50">
-             <div className="text-[9px] uppercase tracking-widest animate-pulse">Loading...</div>
-          </div>
-        )}
+          <RefreshCw size={14} className="text-muted" />
+          <X size={16} className="text-muted" />
+        </div>
       </div>
 
-      {/* Interface Layer */}
-      {modelGroup && (
-        <div className="print:hidden">
-          <Controls 
-            viewMode={viewMode}
-            setViewMode={setViewMode}
-            transforms={transforms}
-            setTransforms={setTransforms}
-            showBox={showBox}
-            setShowBox={setShowBox}
-            showProjections={showProjections}
-            setShowProjections={setShowProjections}
-            onUpload={() => fileInputRef.current?.click()}
-            onPrint={handlePrint}
-            onAutoFit={handleAutoFit}
-            onReset={handleReset}
-          />
-        </div>
-      )}
+      {/* Main Content Area - Scrollable */}
+      <div 
+        className="flex-1 overflow-y-auto overflow-x-hidden flex flex-col relative"
+        onDragOver={onDragOver}
+        onDragLeave={onDragLeave}
+        onDrop={onDrop}
+      >
+        
+        {/* 3D Viewport - Top Section */}
+        <div className="h-[40vh] w-full relative bg-white shrink-0">
+          <Canvas
+            shadows
+            orthographic
+            camera={{ zoom: 50, position: [4, 4, 4] }}
+            gl={{ antialias: true, preserveDrawingBuffer: true }}
+            className="w-full h-full"
+          >
+            <Scene 
+              modelGroup={modelGroup}
+              transforms={transforms}
+              viewMode={ViewMode.Perspective} // Always 3D in top view
+              showBox={true}
+              showProjections={false} // Don't show in-scene planes
+              onUpdateProjections={(urls, dims) => {
+                setProjections(urls);
+                setDimensions(dims);
+              }}
+            />
+          </Canvas>
 
-      {/* Hidden File Input */}
+          {/* Empty State / Drop Overlay */}
+          {!modelGroup && !loading && (
+             <div className={`absolute inset-0 flex flex-col items-center justify-center pointer-events-none transition-opacity duration-200 ${dragActive ? 'bg-white/90' : ''}`}>
+               <UploadCloud className="text-muted mb-2 opacity-50" />
+               <p className="text-[10px] uppercase text-muted tracking-widest">Drop GLB / STL / OBJ</p>
+               <button onClick={() => fileInputRef.current?.click()} className="mt-4 px-4 py-2 bg-line text-white text-xs rounded pointer-events-auto">Browse Files</button>
+             </div>
+          )}
+          
+          {loading && (
+            <div className="absolute inset-0 flex items-center justify-center bg-white/80 z-20">
+              <span className="text-xs animate-pulse">GENERATING...</span>
+            </div>
+          )}
+        </div>
+
+        {/* Projections Grid - Middle Section */}
+        {modelGroup && (
+          <div className="grid grid-cols-2 gap-px bg-border border-t border-border shrink-0">
+            <ProjectionCell title="FRONT" src={projections.front} />
+            <ProjectionCell title="SIDE" src={projections.side} />
+            <ProjectionCell title="TOP" src={projections.top} />
+            <ProjectionCell title="BACK" src={projections.back} />
+          </div>
+        )}
+
+      </div>
+
+      {/* Controls - Bottom Section */}
+      <div className="shrink-0 z-20">
+         <Controls 
+           transforms={transforms}
+           setTransforms={setTransforms}
+           dimensions={dimensions}
+           onAutoFit={handleAutoFit}
+           onReset={handleReset}
+           onDownload={handleDownload}
+         />
+      </div>
+
       <input 
         type="file" 
         ref={fileInputRef} 
         className="hidden" 
         accept=".glb,.gltf,.stl,.obj" 
-        onChange={(e) => {
-            if (e.target.files && e.target.files[0]) handleFile(e.target.files[0]);
-        }}
+        onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])} 
       />
     </div>
   );
 };
 
-export default App;
+const ProjectionCell: React.FC<{ title: string; src: string }> = ({ title, src }) => (
+  <div className="aspect-square bg-white relative p-4 flex items-center justify-center group">
+    <span className="absolute top-3 left-3 text-[9px] font-bold text-muted uppercase tracking-widest">{title}</span>
+    {src && <img src={src} alt={title} className="w-full h-full object-contain opacity-90 group-hover:opacity-100 transition-opacity" />}
+    {/* Center Line Helper */}
+    <div className="absolute inset-0 pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity">

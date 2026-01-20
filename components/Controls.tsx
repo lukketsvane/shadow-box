@@ -1,62 +1,32 @@
 import React from 'react';
-import { Transforms, ViewMode } from '../types';
+import { Transforms } from '../types';
 import { 
-  Box, 
-  Layers, 
-  Upload, 
-  Printer, 
-  Move, 
   RotateCcw,
-  Check
+  Move,
+  Download,
+  Plus,
+  Minus
 } from 'lucide-react';
 
 interface ControlsProps {
-  viewMode: ViewMode;
-  setViewMode: (v: ViewMode) => void;
   transforms: Transforms;
   setTransforms: (t: Transforms | ((prev: Transforms) => Transforms)) => void;
-  showBox: boolean;
-  setShowBox: (v: boolean) => void;
-  showProjections: boolean;
-  setShowProjections: (v: boolean) => void;
-  onUpload: () => void;
-  onPrint: () => void;
+  dimensions: { x: number; y: number; z: number };
   onAutoFit: () => void;
   onReset: () => void;
+  onDownload: () => void;
 }
 
-// Reusable mini-components
-const IconButton: React.FC<{
-  onClick: () => void;
-  active?: boolean;
-  children: React.ReactNode;
-  title?: string;
-}> = ({ onClick, active, children, title }) => (
-  <button
-    onClick={(e) => { e.stopPropagation(); onClick(); }}
-    title={title}
-    className={`
-      w-7 h-7 flex items-center justify-center rounded-md border transition-all duration-150
-      ${active 
-        ? 'bg-bg border-muted text-line stroke-[2px]' 
-        : 'bg-ui border-border text-line hover:bg-gray-50'
-      }
-    `}
-  >
-    {React.cloneElement(children as React.ReactElement<any>, { size: 14, strokeWidth: active ? 2 : 1.5 })}
-  </button>
-);
-
-const MiniSlider: React.FC<{
-  label: string;
+const SliderControl: React.FC<{
+  label: React.ReactNode;
   value: number;
   min: number;
   max: number;
   step: number;
   onChange: (val: number) => void;
 }> = ({ label, value, min, max, step, onChange }) => (
-  <div className="flex items-center gap-1">
-    <label className="text-[8px] uppercase opacity-50 w-2.5 font-mono">{label}</label>
+  <div className="flex items-center gap-3 w-full">
+    <div className="w-6 flex justify-center text-muted">{label}</div>
     <input
       type="range"
       min={min}
@@ -64,24 +34,26 @@ const MiniSlider: React.FC<{
       step={step}
       value={value}
       onChange={(e) => onChange(parseFloat(e.target.value))}
-      className="w-12 h-4 appearance-none bg-transparent"
+      className="flex-1 h-1 bg-border rounded-full appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:bg-line [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full hover:[&::-webkit-slider-thumb]:scale-125 transition-all"
     />
+    <div className="w-8 text-[9px] font-mono text-right text-muted">{value.toFixed(0)}°</div>
+  </div>
+);
+
+const DimensionBox: React.FC<{ label: string; value: number }> = ({ label, value }) => (
+  <div className="flex flex-col items-center bg-bg/50 rounded p-2 flex-1">
+    <span className="text-[9px] text-muted font-bold uppercase tracking-wider mb-1">{label}</span>
+    <span className="font-mono text-sm">{value.toFixed(1)}</span>
   </div>
 );
 
 export const Controls: React.FC<ControlsProps> = ({
-  viewMode,
-  setViewMode,
   transforms,
   setTransforms,
-  showBox,
-  setShowBox,
-  showProjections,
-  setShowProjections,
-  onUpload,
-  onPrint,
+  dimensions,
   onAutoFit,
-  onReset
+  onReset,
+  onDownload
 }) => {
   
   const updateTransform = (key: keyof Transforms, val: number) => {
@@ -89,80 +61,67 @@ export const Controls: React.FC<ControlsProps> = ({
   };
 
   return (
-    <>
-      {/* Top Left: Projections Toggle */}
-      <div className="absolute top-3 left-3 flex gap-1.5 p-1.5 bg-ui border border-border rounded-lg shadow-sm pointer-events-auto">
-        <IconButton active={showBox} onClick={() => setShowBox(!showBox)} title="Toggle Box">
-          <Box />
-        </IconButton>
-        <IconButton active={showProjections} onClick={() => setShowProjections(!showProjections)} title="Toggle Projections">
-          <Layers />
-        </IconButton>
-        <span className="text-[8px] tracking-wider text-muted self-center px-1 font-mono">150×50×50</span>
+    <div className="flex flex-col gap-4 p-4 bg-ui border-t border-border shadow-[0_-4px_20px_rgba(0,0,0,0.02)]">
+      
+      {/* Dimensions Row */}
+      <div className="flex gap-2">
+        <DimensionBox label="L" value={dimensions.x} />
+        <DimensionBox label="B" value={dimensions.z} /> {/* Breadth usually Z in this context? or Y? Using Z for depth/breadth */}
+        <DimensionBox label="T" value={dimensions.y} /> {/* Tall/Height usually Y */}
       </div>
 
-      {/* Top Right: Actions */}
-      <div className="absolute top-3 right-3 flex gap-1 pointer-events-auto">
-        <IconButton onClick={onUpload} title="Upload Model">
-          <Upload />
-        </IconButton>
-        <IconButton onClick={onPrint} title="Print View">
-          <Printer />
-        </IconButton>
+      {/* Sliders */}
+      <div className="flex flex-col gap-3 py-2">
+        <SliderControl 
+          label={<Plus size={12} />} // Scale
+          value={transforms.scale * 100}
+          min={10} 
+          max={200} 
+          step={1} 
+          onChange={(v) => updateTransform('scale', v / 100)} 
+        />
+        <div className="h-px bg-border w-full my-1 opacity-50" />
+        <SliderControl 
+          label={<div className="w-3 h-3 border border-muted rounded-full" />} // Generic Rotation Icon substitute
+          value={transforms.rotationX}
+          min={0} 
+          max={360} 
+          step={1} 
+          onChange={(v) => updateTransform('rotationX', v)} 
+        />
+         <SliderControl 
+          label={<div className="w-3 h-1 border border-muted rounded-full" />} // Generic Rotation Icon substitute
+          value={transforms.rotationY}
+          min={0} 
+          max={360} 
+          step={1} 
+          onChange={(v) => updateTransform('rotationY', v)} 
+        />
+         <SliderControl 
+          label={<div className="w-1 h-3 border border-muted rounded-full" />} // Generic Rotation Icon substitute
+          value={transforms.rotationZ}
+          min={0} 
+          max={360} 
+          step={1} 
+          onChange={(v) => updateTransform('rotationZ', v)} 
+        />
       </div>
 
-      {/* Bottom Left: Main UI */}
-      <div className="absolute bottom-3 left-3 flex gap-1.5 pointer-events-auto">
-        
-        {/* View Switcher */}
-        <div className="bg-ui border border-border rounded-lg p-1.5 flex gap-1">
-          <div className="flex gap-0.5">
-            {[
-              { id: ViewMode.Perspective, label: '3D' },
-              { id: ViewMode.Front, label: 'F' },
-              { id: ViewMode.Top, label: 'T' },
-              { id: ViewMode.Side, label: 'S' }
-            ].map(mode => (
-              <button
-                key={mode.id}
-                onClick={() => setViewMode(mode.id)}
-                className={`
-                  px-2 py-1 text-[8px] font-mono uppercase tracking-wide rounded
-                  transition-colors border border-transparent
-                  ${viewMode === mode.id 
-                    ? 'bg-bg text-line border-border' 
-                    : 'text-muted hover:text-line'
-                  }
-                `}
-              >
-                {mode.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Transforms */}
-        <div className="bg-ui border border-border rounded-lg p-1.5 flex gap-1">
-          <div className="flex flex-col gap-1 justify-center">
-            <MiniSlider label="S" value={transforms.scale} min={0.1} max={2} step={0.01} onChange={(v) => updateTransform('scale', v)} />
-            <MiniSlider label="X" value={transforms.rotationX} min={0} max={360} step={1} onChange={(v) => updateTransform('rotationX', v)} />
-          </div>
-          <div className="flex flex-col gap-1 justify-center">
-            <MiniSlider label="Y" value={transforms.rotationY} min={0} max={360} step={1} onChange={(v) => updateTransform('rotationY', v)} />
-            <MiniSlider label="Z" value={transforms.rotationZ} min={0} max={360} step={1} onChange={(v) => updateTransform('rotationZ', v)} />
-          </div>
-        </div>
-
-        {/* Model Actions */}
-        <div className="bg-ui border border-border rounded-lg p-1.5 flex gap-1 items-center">
-          <IconButton onClick={onAutoFit} title="Auto Fit">
-            <Move />
-          </IconButton>
-          <IconButton onClick={onReset} title="Reset">
-            <RotateCcw />
-          </IconButton>
-        </div>
+      {/* Action Buttons */}
+      <div className="grid grid-cols-4 gap-2 mt-2">
+        <button onClick={onReset} className="flex items-center justify-center h-10 bg-bg hover:bg-gray-200 rounded-md transition-colors text-line">
+          <RotateCcw size={16} />
+        </button>
+        <button onClick={onAutoFit} className="flex items-center justify-center h-10 bg-bg hover:bg-gray-200 rounded-md transition-colors text-line">
+          <Move size={16} />
+        </button>
+        <button className="flex items-center justify-center h-10 bg-bg hover:bg-gray-200 rounded-md transition-colors text-line opacity-50 cursor-not-allowed">
+           <Plus size={16} />
+        </button>
+        <button onClick={onDownload} className="flex items-center justify-center h-10 bg-line text-white hover:bg-black rounded-md transition-colors shadow-lg">
+          <Download size={16} />
+        </button>
       </div>
-    </>
+    </div>
   );
 };
