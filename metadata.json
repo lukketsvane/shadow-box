@@ -1,0 +1,5 @@
+{
+  "name": "Shadow Box",
+  "description": "A minimalist 3D model viewer with orthogonal projection generation and bento-grid UI.",
+  "requestFramePermissions": []
+}
