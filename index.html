@@ -3,73 +3,1080 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#f2f1ef">
   <title>Shadow Box</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            mono: ['"JetBrains Mono"', 'monospace'],
-          },
-          colors: {
-            bg: '#f5f4f2',
-            line: '#1a1a1a',
-            ui: '#ffffff',
-            border: '#e0ddd8',
-            muted: '#999999',
-          }
-        }
-      }
-    }
-  </script>
   <style>
-    html, body, #root {
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500&display=swap');
+    
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    
+    :root {
+      --bg: #f2f1ef;
+      --card: #f8f7f5;
+      --line: #1a1a1a;
+      --muted: #999;
+      --border: #e5e3df;
+      --radius: 16px;
+    }
+    
+    html, body {
       height: 100%;
       overflow: hidden;
+      font-family: 'DM Sans', -apple-system, sans-serif;
+      font-weight: 400;
+      background: var(--bg);
+      color: var(--line);
       touch-action: none;
-      background-color: #f5f4f2;
     }
-    /* Custom scrollbar for webkit */
-    input[type=range]::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      height: 12px;
-      width: 12px;
-      border-radius: 50%;
-      background: #ffffff;
-      border: 1px solid #e0ddd8;
-      cursor: pointer;
-      margin-top: -5px;
+    
+    #app {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      padding: 12px;
+      gap: 12px;
+      max-width: 500px;
+      margin: 0 auto;
     }
-    input[type=range]::-webkit-slider-runnable-track {
+    
+    /* 3D Viewport */
+    #viewport-3d {
+      flex: 0 0 auto;
+      height: 200px;
+      background: var(--card);
+      border-radius: var(--radius);
+      position: relative;
+      overflow: hidden;
+    }
+    
+    #viewport-3d canvas {
+      width: 100% !important;
+      height: 100% !important;
+    }
+    
+    #upload-hint {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      opacity: 0.3;
+    }
+    
+    #upload-hint.hidden {
+      display: none;
+    }
+    
+    #upload-hint svg {
+      width: 40px;
+      height: 40px;
+      stroke: var(--muted);
+      stroke-width: 1.5;
+      fill: none;
+    }
+    
+    /* Projection Grid */
+    #projections {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      gap: 12px;
+      min-height: 0;
+    }
+    
+    .proj-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    
+    .proj-card canvas {
+      max-width: 90%;
+      max-height: 90%;
+      object-fit: contain;
+    }
+    
+    .proj-label {
+      position: absolute;
+      top: 12px;
+      left: 14px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    
+    .proj-outline {
+      position: absolute;
+      border: 1px solid var(--border);
+      pointer-events: none;
+    }
+    
+    /* Controls Panel */
+    #controls {
+      flex: 0 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    
+    /* Dimension Inputs */
+    #dimensions {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+    }
+    
+    .dim-input {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 10px 14px;
+      text-align: center;
+    }
+    
+    .dim-input label {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      text-transform: uppercase;
+    }
+    
+    .dim-input input {
       width: 100%;
+      border: none;
+      background: transparent;
+      font-family: inherit;
+      font-size: 20px;
+      font-weight: 500;
+      text-align: center;
+      color: var(--line);
+      outline: none;
+    }
+    
+    .dim-input input::-webkit-inner-spin-button,
+    .dim-input input::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    
+    /* Sliders Row */
+    #sliders {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+    
+    .slider-box {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 10px 8px 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    
+    .slider-icon {
+      width: 20px;
+      height: 20px;
+      stroke: var(--muted);
+      stroke-width: 1.5;
+      fill: none;
+    }
+    
+    .slider-track {
+      position: relative;
+      width: 100%;
+      height: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    
+    .slider-track::before {
+      content: '';
+      position: absolute;
+      width: 80%;
       height: 1px;
-      background: #e0ddd8;
+      background: var(--border);
+    }
+    
+    .slider-track input[type="range"] {
+      position: absolute;
+      width: 80%;
+      height: 24px;
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
       cursor: pointer;
+    }
+    
+    .slider-track input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 18px;
+      height: 18px;
+      background: var(--line);
+      border-radius: 50%;
+      cursor: pointer;
+    }
+    
+    .slider-track input[type="range"]::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      background: var(--line);
+      border: none;
+      border-radius: 50%;
+      cursor: pointer;
+    }
+    
+    .slider-value {
+      font-size: 11px;
+      color: var(--muted);
+    }
+    
+    /* Action Buttons */
+    #actions {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+    
+    .action-btn {
+      height: 48px;
+      border: none;
+      border-radius: 12px;
+      background: var(--card);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    
+    .action-btn:active {
+      background: var(--border);
+    }
+    
+    .action-btn svg {
+      width: 22px;
+      height: 22px;
+      stroke: var(--line);
+      stroke-width: 1.5;
+      fill: none;
+    }
+    
+    .action-btn.primary {
+      background: var(--line);
+    }
+    
+    .action-btn.primary svg {
+      stroke: var(--card);
+    }
+    
+    /* Hidden */
+    #file-input { display: none; }
+    
+    /* Loading overlay */
+    #loading {
+      position: fixed;
+      inset: 0;
+      background: rgba(242, 241, 239, 0.9);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      z-index: 100;
+    }
+    
+    #loading.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    
+    /* Print */
+    @media print {
+      #app { padding: 0; }
+      #viewport-3d, #controls { display: none !important; }
+      #projections {
+        height: 100vh;
+        gap: 0;
+      }
+      .proj-card {
+        border-radius: 0;
+        background: white;
+      }
+      .proj-label { display: none; }
     }
   </style>
-<script type="importmap">
-{
-  "imports": {
-    "react": "https://esm.sh/react@^19.2.3",
-    "react-dom/": "https://esm.sh/react-dom@^19.2.3/",
-    "react/": "https://esm.sh/react@^19.2.3/",
-    "three": "https://esm.sh/three@^0.182.0",
-    "three/": "https://esm.sh/three@^0.182.0/",
-    "@react-three/fiber": "https://esm.sh/@react-three/fiber@^9.5.0",
-    "@react-three/drei": "https://esm.sh/@react-three/drei@^10.7.7",
-    "lucide-react": "https://esm.sh/lucide-react@^0.562.0"
-  }
-}
-</script>
 </head>
 <body>
-  <div id="root"></div>
-  <script type="module" src="/index.tsx"></script>
+  <div id="app">
+    <!-- 3D View -->
+    <div id="viewport-3d">
+      <div id="upload-hint">
+        <svg viewBox="0 0 24 24">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+      </div>
+    </div>
+    
+    <!-- Orthographic Projections -->
+    <div id="projections">
+      <div class="proj-card" id="proj-front">
+        <span class="proj-label">Front</span>
+        <canvas></canvas>
+      </div>
+      <div class="proj-card" id="proj-side">
+        <span class="proj-label">Side</span>
+        <canvas></canvas>
+      </div>
+      <div class="proj-card" id="proj-top">
+        <span class="proj-label">Top</span>
+        <canvas></canvas>
+      </div>
+      <div class="proj-card" id="proj-back">
+        <span class="proj-label">Bak</span>
+        <canvas></canvas>
+      </div>
+    </div>
+    
+    <!-- Controls -->
+    <div id="controls">
+      <!-- Dimensions -->
+      <div id="dimensions">
+        <div class="dim-input">
+          <label>L</label>
+          <input type="number" id="dim-l" value="150.0" step="0.1">
+        </div>
+        <div class="dim-input">
+          <label>B</label>
+          <input type="number" id="dim-b" value="50.0" step="0.1">
+        </div>
+        <div class="dim-input">
+          <label>T</label>
+          <input type="number" id="dim-t" value="50.0" step="0.1">
+        </div>
+      </div>
+      
+      <!-- Sliders -->
+      <div id="sliders">
+        <div class="slider-box">
+          <svg class="slider-icon" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>
+          </svg>
+          <div class="slider-track">
+            <input type="range" id="scale-slider" min="10" max="200" value="100">
+          </div>
+          <span class="slider-value" id="scale-value">100%</span>
+        </div>
+        <div class="slider-box">
+          <svg class="slider-icon" viewBox="0 0 24 24">
+            <line x1="12" y1="5" x2="12" y2="19"/>
+            <line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          <div class="slider-track">
+            <input type="range" id="rotate-x" min="0" max="360" value="0">
+          </div>
+          <span class="slider-value" id="rx-value">0°</span>
+        </div>
+        <div class="slider-box">
+          <svg class="slider-icon" viewBox="0 0 24 24">
+            <ellipse cx="12" cy="12" rx="9" ry="4"/>
+          </svg>
+          <div class="slider-track">
+            <input type="range" id="rotate-y" min="0" max="360" value="0">
+          </div>
+          <span class="slider-value" id="ry-value">0°</span>
+        </div>
+        <div class="slider-box">
+          <svg class="slider-icon" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9" stroke-dasharray="4 2"/>
+          </svg>
+          <div class="slider-track">
+            <input type="range" id="rotate-z" min="0" max="360" value="0">
+          </div>
+          <span class="slider-value" id="rz-value">0°</span>
+        </div>
+      </div>
+      
+      <!-- Actions -->
+      <div id="actions">
+        <button class="action-btn" id="btn-reset" title="Reset">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+            <path d="M3 3v5h5"/>
+          </svg>
+        </button>
+        <button class="action-btn" id="btn-autofit" title="Auto fit">
+          <svg viewBox="0 0 24 24">
+            <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+          </svg>
+        </button>
+        <button class="action-btn" id="btn-upload" title="Upload">
+          <svg viewBox="0 0 24 24">
+            <line x1="12" y1="5" x2="12" y2="19"/>
+            <line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+        </button>
+        <button class="action-btn primary" id="btn-download" title="Download">
+          <svg viewBox="0 0 24 24">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+    
+    <input type="file" id="file-input" accept="*/*">
+  </div>
+  
+  <div id="loading">Loading...</div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+    import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+
+    // State
+    let scene, camera, renderer, controls;
+    let model = null;
+    let edgeLines = null;
+    let boundingBox = null;
+    let container = null; // Container group that holds model + bounding box - this is what we transform
+    
+    // Volume dimensions in mm
+    let VOLUME = { x: 150, y: 50, z: 50 };
+    const SCALE_FACTOR = 0.015;
+    
+    function getBoxSize() {
+      return {
+        x: VOLUME.x * SCALE_FACTOR,
+        y: VOLUME.y * SCALE_FACTOR,
+        z: VOLUME.z * SCALE_FACTOR
+      };
+    }
+    
+    // DOM
+    const viewport3d = document.getElementById('viewport-3d');
+    const loading = document.getElementById('loading');
+    const fileInput = document.getElementById('file-input');
+    
+    const dimL = document.getElementById('dim-l');
+    const dimB = document.getElementById('dim-b');
+    const dimT = document.getElementById('dim-t');
+    
+    const scaleSlider = document.getElementById('scale-slider');
+    const rotateX = document.getElementById('rotate-x');
+    const rotateY = document.getElementById('rotate-y');
+    const rotateZ = document.getElementById('rotate-z');
+    
+    const scaleValue = document.getElementById('scale-value');
+    const rxValue = document.getElementById('rx-value');
+    const ryValue = document.getElementById('ry-value');
+    const rzValue = document.getElementById('rz-value');
+    
+    // Projection canvases
+    const projCanvases = {
+      front: document.querySelector('#proj-front canvas'),
+      side: document.querySelector('#proj-side canvas'),
+      top: document.querySelector('#proj-top canvas'),
+      back: document.querySelector('#proj-back canvas')
+    };
+
+    // Initialize dimension inputs
+    dimL.value = VOLUME.x.toFixed(1);
+    dimB.value = VOLUME.y.toFixed(1);
+    dimT.value = VOLUME.z.toFixed(1);
+
+    function init() {
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xf8f7f5);
+      
+      const aspect = viewport3d.clientWidth / viewport3d.clientHeight;
+      const frustumSize = 3;
+      camera = new THREE.OrthographicCamera(
+        frustumSize * aspect / -2,
+        frustumSize * aspect / 2,
+        frustumSize / 2,
+        frustumSize / -2,
+        0.1,
+        1000
+      );
+      camera.position.set(3, 2, 3);
+      camera.lookAt(0, 0, 0);
+      
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(viewport3d.clientWidth, viewport3d.clientHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      viewport3d.appendChild(renderer.domElement);
+      
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.05;
+      controls.enableZoom = true;
+      controls.enablePan = false;
+      
+      scene.add(new THREE.AmbientLight(0xffffff, 0.9));
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.3);
+      dirLight.position.set(5, 10, 5);
+      scene.add(dirLight);
+      
+      createBoundingBox();
+      animate();
+      handleResize();
+    }
+    
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    
+    function handleResize() {
+      const width = viewport3d.clientWidth;
+      const height = viewport3d.clientHeight;
+      const aspect = width / height;
+      const frustumSize = 3;
+      
+      camera.left = frustumSize * aspect / -2;
+      camera.right = frustumSize * aspect / 2;
+      camera.top = frustumSize / 2;
+      camera.bottom = frustumSize / -2;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height);
+      
+      updateProjections();
+    }
+    
+    window.addEventListener('resize', handleResize);
+
+    function createBoundingBox() {
+      if (boundingBox && container) container.remove(boundingBox);
+      
+      const bs = getBoxSize();
+      const geometry = new THREE.BoxGeometry(bs.x, bs.y, bs.z);
+      const edges = new THREE.EdgesGeometry(geometry);
+      boundingBox = new THREE.LineSegments(
+        edges,
+        new THREE.LineBasicMaterial({ color: 0xcccccc })
+      );
+      
+      // Add to container if it exists, otherwise to scene
+      if (container) {
+        container.add(boundingBox);
+      } else {
+        scene.add(boundingBox);
+      }
+    }
+    
+    function fitModelToBox(mesh) {
+      mesh.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(mesh);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      
+      mesh.position.sub(center);
+      
+      const bs = getBoxSize();
+      const margin = 0.9;
+      const scaleX = (bs.x * margin) / size.x;
+      const scaleY = (bs.y * margin) / size.y;
+      const scaleZ = (bs.z * margin) / size.z;
+      const uniformScale = Math.min(scaleX, scaleY, scaleZ);
+      
+      mesh.scale.multiplyScalar(uniformScale);
+      
+      mesh.updateMatrixWorld(true);
+      const finalBox = new THREE.Box3().setFromObject(mesh);
+      const finalCenter = finalBox.getCenter(new THREE.Vector3());
+      mesh.position.sub(finalCenter);
+    }
+    
+    function autoFitModel(mesh) {
+      mesh.rotation.set(0, 0, 0);
+      mesh.scale.set(1, 1, 1);
+      mesh.position.set(0, 0, 0);
+      mesh.updateMatrixWorld(true);
+      
+      const box = new THREE.Box3().setFromObject(mesh);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      
+      mesh.position.sub(center);
+      
+      // Orient: longest → X, medium → Y, shortest → Z
+      const dims = [
+        { axis: 'x', size: size.x },
+        { axis: 'y', size: size.y },
+        { axis: 'z', size: size.z }
+      ].sort((a, b) => b.size - a.size);
+      
+      const [longest, medium] = [dims[0].axis, dims[1].axis];
+      
+      if (longest === 'y' && medium === 'x') {
+        mesh.rotation.z = Math.PI / 2;
+      } else if (longest === 'y' && medium === 'z') {
+        mesh.rotation.z = Math.PI / 2;
+        mesh.rotation.x = Math.PI / 2;
+      } else if (longest === 'z' && medium === 'x') {
+        mesh.rotation.y = Math.PI / 2;
+      } else if (longest === 'z' && medium === 'y') {
+        mesh.rotation.x = Math.PI / 2;
+      } else if (longest === 'x' && medium === 'z') {
+        mesh.rotation.x = Math.PI / 2;
+      }
+      
+      mesh.updateMatrixWorld(true);
+      const newBox = new THREE.Box3().setFromObject(mesh);
+      const newCenter = newBox.getCenter(new THREE.Vector3());
+      mesh.position.sub(newCenter);
+      
+      const newSize = newBox.getSize(new THREE.Vector3());
+      const bs = getBoxSize();
+      const margin = 0.9;
+      const scaleX = (bs.x * margin) / newSize.x;
+      const scaleY = (bs.y * margin) / newSize.y;
+      const scaleZ = (bs.z * margin) / newSize.z;
+      const uniformScale = Math.min(scaleX, scaleY, scaleZ);
+      
+      mesh.scale.multiplyScalar(uniformScale);
+      
+      mesh.updateMatrixWorld(true);
+      const finalBox = new THREE.Box3().setFromObject(mesh);
+      const finalCenter = finalBox.getCenter(new THREE.Vector3());
+      mesh.position.sub(finalCenter);
+    }
+    
+    function updateEdgeLines() {
+      if (!model) return;
+      if (edgeLines) scene.remove(edgeLines);
+      
+      edgeLines = new THREE.Group();
+      
+      model.traverse(child => {
+        if (child.isMesh) {
+          const edges = new THREE.EdgesGeometry(child.geometry, 20);
+          const line = new THREE.LineSegments(
+            edges,
+            new THREE.LineBasicMaterial({ color: 0x666666 })
+          );
+          child.updateWorldMatrix(true, false);
+          line.applyMatrix4(child.matrixWorld);
+          edgeLines.add(line);
+        }
+      });
+      
+      scene.add(edgeLines);
+    }
+    
+    // Projection rendering - uses container's world matrix to include cube transforms
+    function updateProjections() {
+      if (!container || !model) return;
+      
+      const bs = getBoxSize();
+      container.updateMatrixWorld(true);
+      
+      // Front (XY)
+      renderProjection(projCanvases.front, 'z', bs.x, bs.y);
+      // Back (XY, flipped)
+      renderProjection(projCanvases.back, 'z', bs.x, bs.y, true);
+      // Side (ZY)
+      renderProjection(projCanvases.side, 'x', bs.z, bs.y);
+      // Top (XZ)
+      renderProjection(projCanvases.top, 'y', bs.x, bs.z);
+    }
+    
+    function renderProjection(canvas, axis, width, height, flip = false) {
+      const parent = canvas.parentElement;
+      const rect = parent.getBoundingClientRect();
+      const padding = 40;
+      const availW = rect.width - padding;
+      const availH = rect.height - padding;
+      
+      // Calculate canvas size maintaining aspect ratio
+      const aspect = width / height;
+      let canvasW, canvasH;
+      
+      if (availW / availH > aspect) {
+        canvasH = availH;
+        canvasW = canvasH * aspect;
+      } else {
+        canvasW = availW;
+        canvasH = canvasW / aspect;
+      }
+      
+      const resolution = 2;
+      canvas.width = Math.round(canvasW * resolution);
+      canvas.height = Math.round(canvasH * resolution);
+      canvas.style.width = canvasW + 'px';
+      canvas.style.height = canvasH + 'px';
+      
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      
+      // Draw outline box
+      ctx.strokeStyle = '#e5e3df';
+      ctx.lineWidth = resolution;
+      ctx.strokeRect(resolution/2, resolution/2, canvas.width - resolution, canvas.height - resolution);
+      
+      if (!model) return;
+      
+      // Draw silhouette
+      ctx.fillStyle = '#000000';
+      
+      const halfW = width / 2;
+      const halfH = height / 2;
+      
+      model.traverse(child => {
+        if (child.isMesh && child.geometry) {
+          const pos = child.geometry.attributes.position;
+          const index = child.geometry.index;
+          const matrix = child.matrixWorld;
+          
+          const triangleCount = index ? index.count / 3 : pos.count / 3;
+          
+          for (let i = 0; i < triangleCount; i++) {
+            ctx.beginPath();
+            
+            for (let j = 0; j < 3; j++) {
+              const idx = index ? index.getX(i * 3 + j) : i * 3 + j;
+              const v = new THREE.Vector3(pos.getX(idx), pos.getY(idx), pos.getZ(idx));
+              v.applyMatrix4(matrix);
+              
+              let px, py;
+              if (axis === 'z') {
+                px = flip ? (1 - (v.x / halfW + 1) / 2) : ((v.x / halfW + 1) / 2);
+                py = 1 - (v.y / halfH + 1) / 2;
+              } else if (axis === 'y') {
+                px = (v.x / halfW + 1) / 2;
+                py = (v.z / halfH + 1) / 2;
+              } else { // x
+                px = (v.z / halfW + 1) / 2;
+                py = 1 - (v.y / halfH + 1) / 2;
+              }
+              
+              px *= canvas.width;
+              py *= canvas.height;
+              
+              if (j === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+      });
+    }
+    
+    function updateVisuals() {
+      updateEdgeLines();
+      updateProjections();
+    }
+
+    // File loading
+    function loadModel(file) {
+      const ext = file.name.split('.').pop().toLowerCase();
+      loading.classList.add('visible');
+      
+      const reader = new FileReader();
+      
+      reader.onload = (e) => {
+        const arrayBuffer = e.target.result;
+        
+        try {
+          if (ext === 'glb' || ext === 'gltf') {
+            new GLTFLoader().parse(arrayBuffer, '', (gltf) => {
+              processModel(gltf.scene);
+            }, onError);
+            return;
+          }
+          
+          let mesh;
+          if (ext === 'stl') {
+            const geometry = new STLLoader().parse(arrayBuffer);
+            mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+              color: 0xe8e8e8, metalness: 0.1, roughness: 0.8, side: THREE.DoubleSide
+            }));
+          } else if (ext === 'obj') {
+            const text = new TextDecoder().decode(arrayBuffer);
+            mesh = new OBJLoader().parse(text);
+            mesh.traverse(child => {
+              if (child.isMesh) {
+                child.material = new THREE.MeshStandardMaterial({
+                  color: 0xe8e8e8, metalness: 0.1, roughness: 0.8, side: THREE.DoubleSide
+                });
+              }
+            });
+          }
+          
+          if (mesh) processModel(mesh);
+        } catch (err) { onError(err); }
+      };
+      
+      reader.onerror = onError;
+      reader.readAsArrayBuffer(file);
+      
+      function processModel(mesh) {
+        // Remove old container if exists
+        if (container) {
+          scene.remove(container);
+        }
+        if (edgeLines) scene.remove(edgeLines);
+        
+        mesh.traverse(child => {
+          if (child.isMesh) {
+            child.material = new THREE.MeshStandardMaterial({
+              color: 0xe8e8e8, metalness: 0.1, roughness: 0.8, side: THREE.DoubleSide
+            });
+          }
+        });
+        
+        fitModelToBox(mesh);
+        
+        // Create model group (holds the mesh)
+        model = new THREE.Group();
+        model.add(mesh);
+        
+        // Create container group (holds model + bounding box) - this is what we transform
+        container = new THREE.Group();
+        container.add(model);
+        
+        // Remove old bounding box from scene and add to container
+        if (boundingBox) scene.remove(boundingBox);
+        createBoundingBox();
+        
+        scene.add(container);
+        
+        // Hide upload hint
+        document.getElementById('upload-hint').classList.add('hidden');
+        
+        updateVisuals();
+        loading.classList.remove('visible');
+        
+        // Reset sliders
+        scaleSlider.value = 100;
+        scaleValue.textContent = '100%';
+        rotateX.value = 0;
+        rotateY.value = 0;
+        rotateZ.value = 0;
+        rxValue.textContent = '0°';
+        ryValue.textContent = '0°';
+        rzValue.textContent = '0°';
+      }
+      
+      function onError(err) {
+        console.error('Error loading model:', err);
+        loading.classList.remove('visible');
+      }
+    }
+
+    // Event listeners
+    fileInput.addEventListener('change', e => {
+      if (e.target.files[0]) loadModel(e.target.files[0]);
+    });
+    
+    document.getElementById('btn-upload').addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      // iOS needs a small delay sometimes
+      setTimeout(() => {
+        fileInput.click();
+      }, 100);
+    });
+    
+    // Also allow tap on 3D viewport to upload if no model
+    viewport3d.addEventListener('click', () => {
+      if (!model) {
+        fileInput.click();
+      }
+    });
+    
+    // Dimension inputs
+    function parseDimValue(val) {
+      return parseFloat(val) || 0;
+    }
+    
+    function updateDimensions() {
+      VOLUME.x = parseDimValue(dimL.value);
+      VOLUME.y = parseDimValue(dimB.value);
+      VOLUME.z = parseDimValue(dimT.value);
+      createBoundingBox();
+      if (model && model.children[0]) {
+        fitModelToBox(model.children[0]);
+        updateVisuals();
+      }
+    }
+    
+    dimL.addEventListener('change', updateDimensions);
+    dimB.addEventListener('change', updateDimensions);
+    dimT.addEventListener('change', updateDimensions);
+    
+    // Sliders - transform the container (cube + model together)
+    scaleSlider.addEventListener('input', e => {
+      const val = parseInt(e.target.value);
+      scaleValue.textContent = val + '%';
+      if (container) {
+        const s = val / 100;
+        container.scale.set(s, s, s);
+        updateVisuals();
+      }
+    });
+    
+    rotateX.addEventListener('input', e => {
+      const val = parseInt(e.target.value);
+      rxValue.textContent = val + '°';
+      if (container) {
+        container.rotation.x = THREE.MathUtils.degToRad(val);
+        updateVisuals();
+      }
+    });
+    
+    rotateY.addEventListener('input', e => {
+      const val = parseInt(e.target.value);
+      ryValue.textContent = val + '°';
+      if (container) {
+        container.rotation.y = THREE.MathUtils.degToRad(val);
+        updateVisuals();
+      }
+    });
+    
+    rotateZ.addEventListener('input', e => {
+      const val = parseInt(e.target.value);
+      rzValue.textContent = val + '°';
+      if (container) {
+        container.rotation.z = THREE.MathUtils.degToRad(val);
+        updateVisuals();
+      }
+    });
+    
+    // Action buttons
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      if (container) {
+        container.scale.set(1, 1, 1);
+        container.rotation.set(0, 0, 0);
+        updateVisuals();
+      }
+      scaleSlider.value = 100;
+      scaleValue.textContent = '100%';
+      rotateX.value = 0;
+      rotateY.value = 0;
+      rotateZ.value = 0;
+      rxValue.textContent = '0°';
+      ryValue.textContent = '0°';
+      rzValue.textContent = '0°';
+      
+      camera.position.set(3, 2, 3);
+      camera.lookAt(0, 0, 0);
+      controls.target.set(0, 0, 0);
+      controls.update();
+    });
+    
+    document.getElementById('btn-autofit').addEventListener('click', () => {
+      if (model && model.children[0]) {
+        // Reset container transforms first
+        if (container) {
+          container.scale.set(1, 1, 1);
+          container.rotation.set(0, 0, 0);
+        }
+        autoFitModel(model.children[0]);
+        updateVisuals();
+        scaleSlider.value = 100;
+        scaleValue.textContent = '100%';
+        rotateX.value = 0;
+        rotateY.value = 0;
+        rotateZ.value = 0;
+        rxValue.textContent = '0°';
+        ryValue.textContent = '0°';
+        rzValue.textContent = '0°';
+      }
+    });
+    
+    document.getElementById('btn-download').addEventListener('click', () => {
+      // Create composite image of all projections
+      const padding = 20;
+      const projWidth = 400;
+      const projHeight = 200;
+      
+      const composite = document.createElement('canvas');
+      composite.width = projWidth * 2 + padding * 3;
+      composite.height = projHeight * 2 + padding * 3;
+      const ctx = composite.getContext('2d');
+      
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, composite.width, composite.height);
+      
+      // Draw each projection
+      const positions = [
+        { canvas: projCanvases.front, x: padding, y: padding, label: 'FRONT' },
+        { canvas: projCanvases.side, x: projWidth + padding * 2, y: padding, label: 'SIDE' },
+        { canvas: projCanvases.top, x: padding, y: projHeight + padding * 2, label: 'TOP' },
+        { canvas: projCanvases.back, x: projWidth + padding * 2, y: projHeight + padding * 2, label: 'BAK' }
+      ];
+      
+      ctx.font = '12px sans-serif';
+      ctx.fillStyle = '#999';
+      
+      positions.forEach(p => {
+        ctx.fillText(p.label, p.x, p.y - 5);
+        ctx.drawImage(p.canvas, p.x, p.y, projWidth, projHeight);
+      });
+      
+      // Download
+      const link = document.createElement('a');
+      link.download = 'shadowbox.png';
+      link.href = composite.toDataURL('image/png');
+      link.click();
+    });
+
+    // Drag and drop on viewport
+    viewport3d.addEventListener('dragover', e => e.preventDefault());
+    viewport3d.addEventListener('drop', e => {
+      e.preventDefault();
+      if (e.dataTransfer.files[0]) loadModel(e.dataTransfer.files[0]);
+    });
+
+    init();
+  </script>
 </body>
 </html>
