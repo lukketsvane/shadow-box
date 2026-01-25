@@ -469,7 +469,10 @@
     <input type="file" id="file-input" accept="*/*">
   </div>
   
-  <div id="loading">Loading...</div>
+  <div id="loading">
+    <div id="loading-text">Loading...</div>
+    <div id="loading-progress" style="font-size: 10px; margin-top: 4px; opacity: 0.7;"></div>
+  </div>
 
   <script type="importmap">
   {
@@ -494,6 +497,19 @@
     let boundingBox = null;
     let container = null; // Container group that holds model + bounding box - this is what we transform
     
+    // Offscreen rendering helpers
+    let offscreenRenderer;
+    const helperCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1000);
+    
+    function getOffscreenRenderer() {
+      if (!offscreenRenderer) {
+        offscreenRenderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+        offscreenRenderer.setPixelRatio(1);
+        offscreenRenderer.setClearColor(0x000000, 0); // Transparent background
+      }
+      return offscreenRenderer;
+    }
+
     // Volume dimensions in mm
     let VOLUME = { x: 150, y: 50, z: 50 };
     const SCALE_FACTOR = 0.015;
@@ -509,6 +525,8 @@
     // DOM
     const viewport3d = document.getElementById('viewport-3d');
     const loading = document.getElementById('loading');
+    const loadingText = document.getElementById('loading-text');
+    const loadingProgress = document.getElementById('loading-progress');
     const fileInput = document.getElementById('file-input');
     
     const dimL = document.getElementById('dim-l');
@@ -819,51 +837,54 @@
       
       if (!model) return;
       
-      // Draw silhouette
-      ctx.fillStyle = '#000000';
+      // -- WebGL Accelerated Rendering --
+      const offscreen = getOffscreenRenderer();
+      offscreen.setSize(canvas.width, canvas.height);
       
-      const halfW = width / 2;
-      const halfH = height / 2;
+      // Configure Camera based on View (axis)
+      // Camera covers the physical dimensions
+      helperCamera.left = -width / 2;
+      helperCamera.right = width / 2;
+      helperCamera.top = height / 2;
+      helperCamera.bottom = -height / 2;
+      helperCamera.updateProjectionMatrix();
       
-      model.traverse(child => {
-        if (child.isMesh && child.geometry) {
-          const pos = child.geometry.attributes.position;
-          const index = child.geometry.index;
-          const matrix = child.matrixWorld;
-          
-          const triangleCount = index ? index.count / 3 : pos.count / 3;
-          
-          for (let i = 0; i < triangleCount; i++) {
-            ctx.beginPath();
-            
-            for (let j = 0; j < 3; j++) {
-              const idx = index ? index.getX(i * 3 + j) : i * 3 + j;
-              const v = new THREE.Vector3(pos.getX(idx), pos.getY(idx), pos.getZ(idx));
-              v.applyMatrix4(matrix);
-              
-              let px, py;
-              if (axis === 'z') {
-                px = flip ? (1 - (v.x / halfW + 1) / 2) : ((v.x / halfW + 1) / 2);
-                py = 1 - (v.y / halfH + 1) / 2;
-              } else if (axis === 'y') {
-                px = (v.x / halfW + 1) / 2;
-                py = (v.z / halfH + 1) / 2;
-              } else { // x
-                px = (v.z / halfW + 1) / 2;
-                py = 1 - (v.y / halfH + 1) / 2;
-              }
-              
-              px *= canvas.width;
-              py *= canvas.height;
-              
-              if (j === 0) ctx.moveTo(px, py);
-              else ctx.lineTo(px, py);
-            }
-            ctx.closePath();
-            ctx.fill();
-          }
-        }
-      });
+      const dist = 100;
+      
+      if (axis === 'z') {
+        // Front (XY plane, looking from +Z)
+        // Flip=true for Back view
+        helperCamera.position.set(0, 0, flip ? -dist : dist);
+        helperCamera.lookAt(0, 0, 0);
+        helperCamera.up.set(0, 1, 0);
+      } else if (axis === 'x') {
+        // Side (ZY plane, looking from +X)
+        // Maps Z to X-axis, Y to Y-axis
+        helperCamera.position.set(dist, 0, 0);
+        helperCamera.lookAt(0, 0, 0);
+        helperCamera.up.set(0, 1, 0);
+      } else if (axis === 'y') {
+        // Top (XZ plane, looking from +Y)
+        // Maps X to X-axis, Z to Y-axis (Screen Down is +Z)
+        helperCamera.position.set(0, dist, 0);
+        helperCamera.lookAt(0, 0, 0);
+        // We need Screen Up to be -Z
+        helperCamera.up.set(0, 0, -1);
+      }
+      
+      // Render silhouette
+      // Save original material override
+      const originalOverride = scene.overrideMaterial;
+      scene.overrideMaterial = new THREE.MeshBasicMaterial({ color: 0x000000 });
+      
+      offscreen.render(scene, helperCamera);
+      
+      // Restore material
+      scene.overrideMaterial = originalOverride;
+      
+      // Composite WebGL output onto 2D canvas
+      // We can draw directly from the canvas element of the renderer
+      ctx.drawImage(offscreen.domElement, 0, 0);
     }
     
     function updateVisuals() {
@@ -871,10 +892,23 @@
       updateProjections();
     }
 
+    // Helper for async yielding
+    function yieldToMain() {
+      return new Promise(resolve => setTimeout(resolve, 0));
+    }
+    
+    function updateProgress(percent) {
+      if (loadingProgress) {
+        loadingProgress.textContent = Math.round(percent) + '%';
+      }
+    }
+
     // File loading
     function loadModel(file) {
       const ext = file.name.split('.').pop().toLowerCase();
       loading.classList.add('visible');
+      if (loadingText) loadingText.textContent = "Loading Model...";
+      updateProgress(0);
       
       const reader = new FileReader();
       
@@ -1108,7 +1142,11 @@
       const results = {};
       const tempCanvas = document.createElement('canvas');
       
-      for (const view of views) {
+      for (let i = 0; i < views.length; i++) {
+        const view = views[i];
+        updateProgress((i / views.length) * 100);
+        await yieldToMain(); // Yield to update UI
+        
         renderProjection(tempCanvas, view.axis, view.w, view.h, view.flip, { pixelScale });
         results[view.name] = {
           data: tempCanvas.toDataURL('image/png'),
@@ -1121,7 +1159,15 @@
 
     document.getElementById('btn-download').addEventListener('click', async () => {
       loading.classList.add('visible');
+      if (loadingText) loadingText.textContent = "Generating...";
+      
+      // Use setTimeout to allow browser to render the loading screen before starting heavy task
+      await yieldToMain();
+      
       const projections = await getHighResProjections();
+      
+      updateProgress(90);
+      await yieldToMain();
       
       const padding = 60;
       const labelHeight = 40;
@@ -1161,6 +1207,8 @@
       await draw('top', padding, padding * 2 + labelHeight * 2 + row1Height, 'TOP');
       await draw('back', padding * 2 + col1Width, padding * 2 + labelHeight * 2 + row1Height, 'BACK');
       
+      updateProgress(100);
+      
       const link = document.createElement('a');
       link.download = 'shadowbox_composite.png';
       link.href = composite.toDataURL('image/png');
@@ -1170,8 +1218,14 @@
 
     document.getElementById('btn-zip').addEventListener('click', async () => {
       loading.classList.add('visible');
+      if (loadingText) loadingText.textContent = "Compressing...";
+      
+      await yieldToMain();
+      
       const projections = await getHighResProjections();
       const zip = new JSZip();
+      
+      updateProgress(90);
       
       for (const [name, view] of Object.entries(projections)) {
         const data = view.data.split(',')[1];
@@ -1179,6 +1233,9 @@
       }
       
       const content = await zip.generateAsync({ type: 'blob' });
+      
+      updateProgress(100);
+      
       const link = document.createElement('a');
       link.download = 'shadowbox_projections.zip';
       link.href = URL.createObjectURL(content);
