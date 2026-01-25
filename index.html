@@ -333,6 +333,7 @@
       .proj-label { display: none; }
     }
   </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 </head>
 <body>
   <div id="app">
@@ -444,6 +445,15 @@
           <svg viewBox="0 0 24 24">
             <line x1="12" y1="5" x2="12" y2="19"/>
             <line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+        </button>
+        <button class="action-btn" id="btn-zip" title="Download ZIP">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+            <path d="M10 8h4"/>
+            <path d="M10 12h4"/>
           </svg>
         </button>
         <button class="action-btn primary" id="btn-download" title="Download">
@@ -726,39 +736,81 @@
       renderProjection(projCanvases.top, 'y', bs.x, bs.z);
     }
     
-    function renderProjection(canvas, axis, width, height, flip = false) {
+    function renderProjection(canvas, axis, width, height, flip = false, resolution = 2) {
       const parent = canvas.parentElement;
       const rect = parent.getBoundingClientRect();
-      const padding = 40;
-      const availW = rect.width - padding;
-      const availH = rect.height - padding;
       
-      // Calculate canvas size maintaining aspect ratio
+      // Calculate natural aspect ratio from physical dimensions
       const aspect = width / height;
-      let canvasW, canvasH;
       
-      if (availW / availH > aspect) {
-        canvasH = availH;
-        canvasW = canvasH * aspect;
+      let canvasW, canvasH;
+      if (resolution > 2) {
+        // High-res export: use fixed max size but maintain aspect ratio
+        const maxSize = 2000;
+        if (aspect > 1) {
+          canvasW = maxSize;
+          canvasH = maxSize / aspect;
+        } else {
+          canvasH = maxSize;
+          canvasW = maxSize * aspect;
+        }
       } else {
-        canvasW = availW;
-        canvasH = canvasW / aspect;
+        // UI display: fit within parent container
+        const padding = 40;
+        const availW = rect.width - padding;
+        const availH = rect.height - padding;
+        if (availW / availH > aspect) {
+          canvasH = availH;
+          canvasW = canvasH * aspect;
+        } else {
+          canvasW = availW;
+          canvasH = canvasW / aspect;
+        }
       }
       
-      const resolution = 2;
       canvas.width = Math.round(canvasW * resolution);
       canvas.height = Math.round(canvasH * resolution);
-      canvas.style.width = canvasW + 'px';
-      canvas.style.height = canvasH + 'px';
+      
+      if (resolution <= 2) {
+        canvas.style.width = canvasW + 'px';
+        canvas.style.height = canvasH + 'px';
+      }
       
       const ctx = canvas.getContext('2d');
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       
+      // Draw Grid
+      const mmPerUnit = 1 / SCALE_FACTOR;
+      const physicalW = width * mmPerUnit;
+      const physicalH = height * mmPerUnit;
+      
+      ctx.strokeStyle = '#f0f0f0';
+      ctx.lineWidth = resolution;
+      
+      // Grid lines every 10mm
+      const step = 10; 
+      const pxPerMm = canvas.width / physicalW;
+      
+      for (let x = 0; x <= physicalW; x += step) {
+        const px = x * pxPerMm;
+        ctx.beginPath();
+        ctx.moveTo(px, 0);
+        ctx.lineTo(px, canvas.height);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= physicalH; y += step) {
+        const py = y * pxPerMm;
+        ctx.beginPath();
+        ctx.moveTo(0, py);
+        ctx.lineTo(canvas.width, py);
+        ctx.stroke();
+      }
+      
       // Draw outline box
       ctx.strokeStyle = '#e5e3df';
-      ctx.lineWidth = resolution;
-      ctx.strokeRect(resolution/2, resolution/2, canvas.width - resolution, canvas.height - resolution);
+      ctx.lineWidth = resolution * 2;
+      ctx.strokeRect(0, 0, canvas.width, canvas.height);
       
       if (!model) return;
       
@@ -1032,41 +1084,101 @@
       }
     });
     
-    document.getElementById('btn-download').addEventListener('click', () => {
-      // Create composite image of all projections
-      const padding = 20;
-      const projWidth = 400;
-      const projHeight = 200;
+    async function getHighResProjections() {
+      const bs = getBoxSize();
+      const views = [
+        { name: 'front', axis: 'z', w: bs.x, h: bs.y, flip: false },
+        { name: 'side', axis: 'x', w: bs.z, h: bs.y, flip: false },
+        { name: 'top', axis: 'y', w: bs.x, h: bs.z, flip: false },
+        { name: 'back', axis: 'z', w: bs.x, h: bs.y, flip: true }
+      ];
+      
+      // Calculate a unified scale factor for all views
+      // This ensures 1mm in Front view is same number of pixels as 1mm in Side view
+      // We base this on the largest dimension of the bounding volume fitting into a high-res box
+      const maxDim = Math.max(bs.x, bs.y, bs.z);
+      const targetSize = 4096; // 4K resolution
+      const pixelScale = targetSize / maxDim;
+      
+      const results = {};
+      const tempCanvas = document.createElement('canvas');
+      
+      for (const view of views) {
+        renderProjection(tempCanvas, view.axis, view.w, view.h, view.flip, { pixelScale });
+        results[view.name] = {
+          data: tempCanvas.toDataURL('image/png'),
+          width: tempCanvas.width,
+          height: tempCanvas.height
+        };
+      }
+      return results;
+    }
+
+    document.getElementById('btn-download').addEventListener('click', async () => {
+      loading.classList.add('visible');
+      const projections = await getHighResProjections();
+      
+      const padding = 60;
+      const labelHeight = 40;
+      
+      // Calculate composite size
+      // Row 1: Front, Side
+      // Row 2: Top, Back
+      const col1Width = Math.max(projections.front.width, projections.top.width);
+      const col2Width = Math.max(projections.side.width, projections.back.width);
+      const row1Height = Math.max(projections.front.height, projections.side.height);
+      const row2Height = Math.max(projections.top.height, projections.back.height);
       
       const composite = document.createElement('canvas');
-      composite.width = projWidth * 2 + padding * 3;
-      composite.height = projHeight * 2 + padding * 3;
-      const ctx = composite.getContext('2d');
+      composite.width = col1Width + col2Width + padding * 3;
+      composite.height = row1Height + row2Height + padding * 3 + labelHeight * 2;
       
+      const ctx = composite.getContext('2d');
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, composite.width, composite.height);
       
-      // Draw each projection
-      const positions = [
-        { canvas: projCanvases.front, x: padding, y: padding, label: 'FRONT' },
-        { canvas: projCanvases.side, x: projWidth + padding * 2, y: padding, label: 'SIDE' },
-        { canvas: projCanvases.top, x: padding, y: projHeight + padding * 2, label: 'TOP' },
-        { canvas: projCanvases.back, x: projWidth + padding * 2, y: projHeight + padding * 2, label: 'BAK' }
-      ];
+      const draw = (name, x, y, label) => {
+        const img = new Image();
+        return new Promise(resolve => {
+          img.onload = () => {
+            ctx.fillStyle = '#999';
+            ctx.font = 'bold 32px DM Sans';
+            ctx.fillText(label, x, y - 15);
+            ctx.drawImage(img, x, y);
+            resolve();
+          };
+          img.src = projections[name].data;
+        });
+      };
       
-      ctx.font = '12px sans-serif';
-      ctx.fillStyle = '#999';
+      await draw('front', padding, padding + labelHeight, 'FRONT');
+      await draw('side', padding * 2 + col1Width, padding + labelHeight, 'SIDE');
+      await draw('top', padding, padding * 2 + labelHeight * 2 + row1Height, 'TOP');
+      await draw('back', padding * 2 + col1Width, padding * 2 + labelHeight * 2 + row1Height, 'BACK');
       
-      positions.forEach(p => {
-        ctx.fillText(p.label, p.x, p.y - 5);
-        ctx.drawImage(p.canvas, p.x, p.y, projWidth, projHeight);
-      });
-      
-      // Download
       const link = document.createElement('a');
-      link.download = 'shadowbox.png';
+      link.download = 'shadowbox_composite.png';
       link.href = composite.toDataURL('image/png');
       link.click();
+      loading.classList.remove('visible');
+    });
+
+    document.getElementById('btn-zip').addEventListener('click', async () => {
+      loading.classList.add('visible');
+      const projections = await getHighResProjections();
+      const zip = new JSZip();
+      
+      for (const [name, view] of Object.entries(projections)) {
+        const data = view.data.split(',')[1];
+        zip.file(`shadowbox_${name}.png`, data, { base64: true });
+      }
+      
+      const content = await zip.generateAsync({ type: 'blob' });
+      const link = document.createElement('a');
+      link.download = 'shadowbox_projections.zip';
+      link.href = URL.createObjectURL(content);
+      link.click();
+      loading.classList.remove('visible');
     });
 
     // Drag and drop on viewport
