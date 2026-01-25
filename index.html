@@ -727,33 +727,29 @@
       container.updateMatrixWorld(true);
       
       // Front (XY)
-      renderProjection(projCanvases.front, 'z', bs.x, bs.y);
+      renderProjection(projCanvases.front, 'z', bs.x, bs.y, false, { resolution: 2 });
       // Back (XY, flipped)
-      renderProjection(projCanvases.back, 'z', bs.x, bs.y, true);
+      renderProjection(projCanvases.back, 'z', bs.x, bs.y, true, { resolution: 2 });
       // Side (ZY)
-      renderProjection(projCanvases.side, 'x', bs.z, bs.y);
+      renderProjection(projCanvases.side, 'x', bs.z, bs.y, false, { resolution: 2 });
       // Top (XZ)
-      renderProjection(projCanvases.top, 'y', bs.x, bs.z);
+      renderProjection(projCanvases.top, 'y', bs.x, bs.z, false, { resolution: 2 });
     }
     
-    function renderProjection(canvas, axis, width, height, flip = false, resolution = 2) {
+    function renderProjection(canvas, axis, width, height, flip = false, options = {}) {
+      const { resolution = 2, pixelScale = null } = options;
       const parent = canvas.parentElement;
-      const rect = parent.getBoundingClientRect();
+      const rect = parent ? parent.getBoundingClientRect() : { width: 0, height: 0 };
       
       // Calculate natural aspect ratio from physical dimensions
       const aspect = width / height;
       
       let canvasW, canvasH;
-      if (resolution > 2) {
-        // High-res export: use fixed max size but maintain aspect ratio
-        const maxSize = 2000;
-        if (aspect > 1) {
-          canvasW = maxSize;
-          canvasH = maxSize / aspect;
-        } else {
-          canvasH = maxSize;
-          canvasW = maxSize * aspect;
-        }
+      
+      if (pixelScale) {
+        // High-res export: use fixed scale (pixels per physical unit) to ensure consistent relative sizing
+        canvasW = width * pixelScale;
+        canvasH = height * pixelScale;
       } else {
         // UI display: fit within parent container
         const padding = 40;
@@ -768,10 +764,14 @@
         }
       }
       
-      canvas.width = Math.round(canvasW * resolution);
-      canvas.height = Math.round(canvasH * resolution);
+      // If pixelScale is used, we assume it calculates final high-res pixels.
+      // If not, we use the resolution multiplier (for UI high-dpi).
+      const finalScale = pixelScale ? 1 : resolution;
       
-      if (resolution <= 2) {
+      canvas.width = Math.round(canvasW * finalScale);
+      canvas.height = Math.round(canvasH * finalScale);
+      
+      if (!pixelScale) {
         canvas.style.width = canvasW + 'px';
         canvas.style.height = canvasH + 'px';
       }
@@ -785,12 +785,17 @@
       const physicalW = width * mmPerUnit;
       const physicalH = height * mmPerUnit;
       
-      ctx.strokeStyle = '#f0f0f0';
-      ctx.lineWidth = resolution;
+      // Darker grid for better visibility
+      ctx.strokeStyle = '#cccccc'; 
+      
+      // Calculate appropriate line width
+      // For UI (resolution=2): ~2px
+      // For Export: scale proportional to resolution
+      const pxPerMm = canvas.width / physicalW;
+      ctx.lineWidth = Math.max(1, 0.15 * pxPerMm); // ~0.15mm thickness
       
       // Grid lines every 10mm
       const step = 10; 
-      const pxPerMm = canvas.width / physicalW;
       
       for (let x = 0; x <= physicalW; x += step) {
         const px = x * pxPerMm;
@@ -809,7 +814,7 @@
       
       // Draw outline box
       ctx.strokeStyle = '#e5e3df';
-      ctx.lineWidth = resolution * 2;
+      ctx.lineWidth = Math.max(2, 0.3 * pxPerMm);
       ctx.strokeRect(0, 0, canvas.width, canvas.height);
       
       if (!model) return;
